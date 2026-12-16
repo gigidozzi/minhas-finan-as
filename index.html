@@ -1,0 +1,172 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>Minhas Finanças</title>
+<link rel="manifest" href="manifest.json">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f5f9;color:#172033;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+header{background:#101827;color:white;padding:28px 20px 32px;border-radius:0 0 26px 26px}
+header small{color:#aebbd0;letter-spacing:1px}
+header h1{margin:8px 0;font-size:25px}
+header p{color:#c2ccda;font-size:13px}
+main{max-width:650px;margin:auto;padding:18px}
+.card{background:white;border-radius:17px;padding:17px;margin-bottom:15px;box-shadow:0 3px 14px #1720330a}
+.label{font-size:12px;color:#788397}
+.big{font-size:30px;font-weight:750;margin:7px 0}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.stats .card{margin:0}
+.progress{height:9px;background:#e8edf2;border-radius:20px;overflow:hidden;margin:13px 0}
+.progress div{height:100%;background:#16a36a;width:0;transition:.2s}
+.tabs{display:flex;gap:7px;margin:17px 0}
+button{border:0;border-radius:11px;padding:11px 14px;font-weight:650;cursor:pointer}
+.tab{flex:1;background:#e7ebf2;color:#536075}
+.tab.active{background:#17243a;color:white}
+.bill{display:flex;align-items:center;gap:11px;padding:13px 0;border-bottom:1px solid #edf0f4}
+.bill:last-child{border:0}
+.bill input{width:20px;height:20px;accent-color:#16a36a}
+.bill-info{flex:1;min-width:0}
+.bill-info strong{display:block;font-size:14px}
+.bill-info small{color:#8390a1}
+.amount{font-size:14px;font-weight:700;white-space:nowrap}
+.paid .bill-info strong,.paid .amount{text-decoration:line-through;color:#8b98a8}
+.month{font-weight:750;margin:18px 0 5px}
+button.primary{background:#17243a;color:white;width:100%}
+button.danger{background:#fff0f0;color:#c03939;padding:7px 9px}
+input,select{width:100%;padding:12px;border:1px solid #dce2ea;border-radius:10px;background:white;font-size:15px;margin:6px 0 13px}
+form label{font-size:13px;font-weight:650}
+.hidden{display:none}
+.footer{text-align:center;color:#8993a2;font-size:11px;padding:15px}
+</style>
+</head>
+<body>
+<header>
+<small>SEU ORGANIZADOR FINANCEIRO</small>
+<h1>Minhas Finanças 💰</h1>
+<p>Um passo de cada vez. Organize, acompanhe e quite suas dívidas.</p>
+</header>
+<main>
+<section id="dashboard">
+<div class="card">
+<div class="label">TOTAL QUE AINDA FALTA PAGAR</div>
+<div class="big" id="remaining">R$ 1.413,94</div>
+<div class="progress"><div id="progress"></div></div>
+<div style="display:flex;justify-content:space-between">
+<span class="label" id="paid">R$ 0,00 pagos</span>
+<span class="label" id="percent">0% quitado</span>
+</div>
+</div>
+<div class="stats" style="margin-top:12px">
+<div class="card"><div class="label">Parcelas restantes</div><div class="big" id="count">9</div></div>
+<div class="card"><div class="label">Já paguei</div><div class="big" id="paidCount">0</div></div>
+</div>
+</section>
+
+<div class="tabs">
+<button class="tab active" data-tab="contas">Parcelas</button>
+<button class="tab" data-tab="meses">Por mês</button>
+<button class="tab" data-tab="nova">Nova despesa</button>
+</div>
+
+<section id="contas"></section>
+<section id="meses" class="hidden"></section>
+<section id="nova" class="hidden">
+<div class="card">
+<h3>Adicionar despesa</h3>
+<form id="newForm">
+<label>Nome da despesa</label>
+<input id="name" placeholder="Ex.: Cartão de crédito" required>
+<label>Valor da parcela (R$)</label>
+<input id="value" type="number" min="0.01" step="0.01" placeholder="100,00" required>
+<label>Data de vencimento</label>
+<input id="date" type="date" required>
+<button class="primary" type="submit">Adicionar parcela</button>
+</form>
+</div>
+</section>
+<div class="footer">Minhas Finanças · Seus dados ficam salvos neste aparelho e navegador.</div>
+</main>
+
+<script>
+const initial=[
+["PicPay","2027-01-22",176.14],
+["PicPay","2027-02-22",176.14],
+["PicPay","2027-03-22",176.14],
+["Nubank","2026-12-21",198.34],
+["Nubank","2027-01-21",198.34],
+["Shopee - Empréstimo 1","2027-01-06",159.51],
+["Shopee - Empréstimo 1","2027-02-06",159.51],
+["Shopee - Empréstimo 2","2027-01-13",84.91],
+["Shopee - Empréstimo 2","2027-02-13",84.91]
+];
+const key="minhasFinancasV1";
+let bills=JSON.parse(localStorage.getItem(key)||"null");
+if(!bills)bills=initial.map((x,i)=>({id:i+1,name:x[0],date:x[1],value:x[2],paid:false}));
+const save=()=>localStorage.setItem(key,JSON.stringify(bills));
+const money=n=>n.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+const dateBR=s=>new Date(s+"T12:00:00").toLocaleDateString("pt-BR");
+const monthName=s=>new Date(s+"T12:00:00").toLocaleDateString("pt-BR",{month:"long",year:"numeric"});
+function render(){
+save();
+const total=bills.reduce((a,b)=>a+b.value,0);
+const paid=bills.filter(b=>b.paid).reduce((a,b)=>a+b.value,0);
+const remaining=total-paid;
+document.getElementById("remaining").textContent=money(remaining);
+document.getElementById("paid").textContent=money(paid)+" pagos";
+document.getElementById("percent").textContent=(total?Math.round(paid/total*100):0)+"% quitado";
+document.getElementById("progress").style.width=(total?paid/total*100:0)+"%";
+document.getElementById("count").textContent=bills.filter(b=>!b.paid).length;
+document.getElementById("paidCount").textContent=bills.filter(b=>b.paid).length;
+
+const sorted=[...bills].sort((a,b)=>a.date.localeCompare(b.date));
+const groups={};
+sorted.forEach(b=>(groups[b.date.slice(0,7)]??=[]).push(b));
+let html="";
+Object.keys(groups).sort().forEach(month=>{
+html+=`<div class="month">${monthName(month+"-01")}</div><div class="card">`;
+groups[month].forEach(b=>{
+html+=`<div class="bill ${b.paid?"paid":""}">
+<input type="checkbox" aria-label="Marcar como paga" ${b.paid?"checked":""} onchange="toggle(${b.id})">
+<div class="bill-info"><strong>${escapeHTML(b.name)}</strong><small>${dateBR(b.date)}</small></div>
+<div class="amount">${money(b.value)}</div>
+<button class="danger" onclick="removeBill(${b.id})" title="Excluir">×</button>
+</div>`;
+});
+html+="</div>";
+});
+document.getElementById("contas").innerHTML=html||'<div class="card">Nenhuma despesa cadastrada.</div>';
+
+let monthly="";
+Object.keys(groups).sort().forEach(month=>{
+const all=groups[month];
+const sum=all.filter(b=>!b.paid).reduce((a,b)=>a+b.value,0);
+monthly+=`<div class="card"><strong>${monthName(month+"-01")}</strong><div class="big">${money(sum)}</div><div class="label">Valor ainda pendente neste mês</div></div>`;
+});
+document.getElementById("meses").innerHTML=monthly||'<div class="card">Nenhuma despesa cadastrada.</div>';
+}
+function escapeHTML(s){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function toggle(id){const b=bills.find(x=>x.id===id);if(b){b.paid=!b.paid;render();}}
+function removeBill(id){if(confirm("Deseja excluir esta parcela?")){bills=bills.filter(b=>b.id!==id);render();}}
+document.querySelectorAll(".tab").forEach(btn=>btn.addEventListener("click",()=>{
+document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===btn));
+["contas","meses","nova"].forEach(id=>document.getElementById(id).classList.toggle("hidden",id!==btn.dataset.tab));
+}));
+document.getElementById("newForm").addEventListener("submit",e=>{
+e.preventDefault();
+const name=document.getElementById("name").value.trim();
+const value=Number(document.getElementById("value").value);
+const date=document.getElementById("date").value;
+if(!name||!date||!Number.isFinite(value)||value<=0)return;
+bills.push({id:Date.now(),name,date,value,paid:false});
+e.target.reset();render();
+document.querySelector('[data-tab="contas"]').click();
+});
+if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+render();
+</script>
+</body>
+</html>
